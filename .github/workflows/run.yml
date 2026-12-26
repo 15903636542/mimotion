@@ -2,8 +2,19 @@ name: 刷步数
 
 on:
   schedule:
-    - cron: '46 0,2,4,8,14 * * *'
+    # UTC，对应北京时间 8、10、12、14、16、22 点
+    - cron: '7 0 * * *'
+    - cron: '7 2 * * *'
+    - cron: '7 4 * * *'
+    - cron: '7 6 * * *'
+    - cron: '7 8 * * *'
+    - cron: '7 14 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mimotion-run
 
 jobs:
   build:
@@ -12,23 +23,31 @@ jobs:
     steps:
       - name: Checkout codes
         uses: actions/checkout@v5
-        with:
-          token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
+      - name: 定时任务随机延迟
+        if: github.event_name == 'schedule'
+        run: sleep $((RANDOM % 301))
       - name: Update system and install zsh
         run: |
           sudo -E apt-get -qq update
           sudo -E apt-get install zsh -y
-          
+
       - name: 初始化Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.10"
-          
+
       - name: 开始
         env:
-            CONFIG: ${{ secrets.CONFIG }}
-            AES_KEY: ${{ secrets.AES_KEY }}
+          CONFIG: ${{ secrets.CONFIG }}
+          AES_KEY: ${{ secrets.AES_KEY }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
+          # 推送按计划时段判断，避免排队跨小时或误用旧的定时记录。
+          : > cron_change_time
+          if [[ -n "$SCHEDULE" ]]; then
+            read -r minute hour _ <<< "$SCHEDULE"
+            printf '北京时间(%d:%02d)\n' "$(((hour + 8) % 24))" "$minute" > cron_change_time
+          fi
           pip3 install -r requirements.txt
           python3 main.py
 
@@ -36,6 +55,10 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add .
+          git add -- encrypted_tokens.data
+          if git diff --cached --quiet; then
+            echo "登录信息没有变化，跳过提交"
+            exit 0
+          fi
           git commit -m "persist tokens trigger by ${{ github.event_name }}"
           git push origin master
