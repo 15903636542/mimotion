@@ -10,8 +10,6 @@ jobs:
     steps:
       - name: Checkout codes
         uses: actions/checkout@v5
-        with:
-          token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
 
       - name: 初始化Python
         uses: actions/setup-python@v6
@@ -26,7 +24,6 @@ jobs:
             INSPECT_AES_KEY: ${{ secrets.INSPECT_AES_KEY }} # 指定打印加密数据的AES KEY
             CONFIG: ${{ secrets.CONFIG }}
             AES_KEY: ${{ secrets.AES_KEY }}
-            PAT: ${{ secrets.PAT }}
         run: |
           pip3 install -r requirements.txt
           python3 inspect_configs.py
